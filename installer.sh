@@ -1699,7 +1699,8 @@ set realname    "${REALNAME}"
 set chanserv(user) "${AA_CHANSERV_USER}"
 set chanserv(pass) "${AA_CHANSERV_PASS}"
 
-listen ${LISTEN_PORT} all
+set prefer-ipv6 ${PREFER_IPV6}
+catch {listen ${LISTEN_PORT} all}
 
 $(printf "%b" "${vhost_lines}")
 set network "${AA_NETWORK}"
