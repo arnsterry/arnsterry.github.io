@@ -2057,7 +2057,8 @@ set offset "+8"
 ${VHOST4:+set vhost4 "${VHOST4}"}
 ${VHOST6:+set vhost6 "${VHOST6}"}
 
-listen ${LISTEN_PORT} all
+set prefer-ipv6 ${PREFER_IPV6}
+catch {listen ${LISTEN_PORT} all}
 
 set net-type "Other"
 set servers "${BOTSERVER}:${BOTPORT}"
