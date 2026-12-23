@@ -2818,6 +2818,27 @@ LIM_SLUG=""
 LIM_CONF=""
 LIM_SVC=""
 LIM_STARTED=0
+LIM_RAINBOW=0
+
+# prints the text with one IRC colour per character, as literal \x03NN escapes for the .conf
+lim_rainbow() {
+    local text="$1" out="" ch i n=0
+    local colors=(04 07 08 09 11 12 13)   # red orange yellow green cyan blue pink
+    for ((i=0; i<${#text}; i++)); do
+        ch="${text:i:1}"
+        if [ "${ch}" == " " ]; then out+=" "; continue; fi
+        [ "${ch}" == "\\" ] && ch='\\'
+        out+="\\x03${colors[n % ${#colors[@]}]}${ch}"
+        n=$((n + 1))
+    done
+    printf '%s' "${out}"
+}
+
+# IRC servers cut long realnames (50 on Undernet) and every coloured character costs 3 extra
+lim_rainbow_fits() {
+    local spaces_removed="${1// /}"
+    [[ "$1" != *[![:ascii:]]* ]] && (( ${#1} + 3 * ${#spaces_removed} <= 50 ))
+}
 
 # Limnoria needs Python 3.9 or newer
 lim_find_python() {
@@ -2930,6 +2951,14 @@ lim_collect_settings() {
     done
     lim_ask BOTUSERNAME "username (ident)" "$(whoami)" 1
     lim_ask REALNAME "realname" "Limnoria bot" 1
+    LIM_RAINBOW=0
+    if lim_yesno "Show the realname in rainbow colours?"; then
+        while ! lim_rainbow_fits "${REALNAME}"; do
+            warn "Too long (or has special characters) for rainbow. Use up to 12 letters, e.g. eclipse."
+            lim_ask REALNAME "realname" "${BOTNICK:0:12}" 1
+        done
+        LIM_RAINBOW=1
+    fi
     lim_ask BOTOWNER "owner account name" "$(whoami)" 1
     while [[ "${BOTOWNER}" =~ [[:space:]] ]]; do
         warn "The owner name cannot contain spaces."
@@ -2986,13 +3015,20 @@ lim_write_conf() {
     ( umask 077
       mkdir -p "${LIM_DIR}"/{conf,data,logs,plugins,backup,tmp} ) || abort "Could not create ${LIM_DIR}"
 
+    local realname_line
+    if [ "${LIM_RAINBOW}" == "1" ]; then
+        realname_line="$(lim_rainbow "${REALNAME}")"
+    else
+        realname_line="$(lim_esc "${REALNAME}")"
+    fi
+
     ( umask 077
       {
         cat <<EOF
 supybot.nick: $(lim_esc "${BOTNICK}")
 supybot.nick.alternates: %s\` %s_
 supybot.ident: $(lim_esc "${BOTUSERNAME}")
-supybot.user: $(lim_esc "${REALNAME}")
+supybot.user: ${realname_line}
 supybot.networks: ${net}
 supybot.networks.${net}.servers: ${BOTSERVER}:${BOTPORT}
 supybot.networks.${net}.ssl: ${LIM_SSL}
