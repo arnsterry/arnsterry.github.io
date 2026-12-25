@@ -3031,6 +3031,10 @@ lim_collect_settings() {
     CHANNEL="${chans}"
 
     lim_ask LIM_PREFIX "command prefix character" "!" 1
+    while [[ "${LIM_PREFIX}" == *[\"\'\\[:space:]]* ]]; do
+        warn "The prefix cannot be a quote, backslash or space."
+        lim_ask LIM_PREFIX "command prefix character" "!" 1
+    done
     getIPv4
     lim_ask VHOST4 "vhost4 (optional)" "" 0
     lim_ask VHOST6 "vhost6 (optional)" "" 0
@@ -3096,12 +3100,37 @@ EOF
     ohai "Written: ${LIM_CONF}"
 }
 
+lim_create_user() {   # lim_create_user NAME CAPABILITY
+    ohai "Set the password for the ${2} account '${1}' (typing is hidden)"
+    until ( umask 077; cd "${LIM_DIR}" && "${LIM_VENV}/bin/limnoria-adduser" -u "$1" -c "$2" "${LIM_DIR}/conf/users.conf" ); do
+        warn "Could not create the account '$1'."
+        lim_yesno "Try again?" || return 1
+    done
+}
+
 lim_add_owner() {
+    local name cap input
     echo
-    ohai "Set the password for the owner account '${BOTOWNER}' (typing is hidden)"
-    until ( umask 077; cd "${LIM_DIR}" && "${LIM_VENV}/bin/limnoria-adduser" -u "${BOTOWNER}" -c owner "${LIM_DIR}/conf/users.conf" ); do
-        warn "Could not create the owner account."
-        lim_yesno "Try again?" || { warn "No owner account created."; return 1; }
+    lim_create_user "${BOTOWNER}" owner || { warn "No owner account created."; return 1; }
+
+    while lim_yesno "Add another user?"; do
+        read -r -p "    Account name: " name </dev/tty
+        if [ -z "${name}" ] || [[ "${name}" =~ [[:space:]] ]]; then
+            warn "The name cannot be empty or contain spaces."
+            continue
+        fi
+        echo "    1: owner  (same level as ${BOTOWNER}: FULL control)"
+        echo "    2: admin  (can manage the bot, but not its owner-only settings)"
+        cap=""
+        while [ -z "${cap}" ]; do
+            getc input
+            case "${input}" in
+                1) cap="owner" ;;
+                2) cap="admin" ;;
+                *) ring_bell ;;
+            esac
+        done
+        lim_create_user "${name}" "${cap}" && ohai "Added ${name} (${cap})"
     done
 }
 
